@@ -82,10 +82,17 @@ defmodule MuistinWeb.HomeLive do
     if existing = Enum.find(socket.assigns.entries, &(&1.entry_date == target_date)) do
       {:noreply, set_selected_entry(socket, existing)}
     else
+      current_timezone =
+        if socket.assigns.selected_entry do
+          socket.assigns.selected_entry.timezone
+        else
+          socket.assigns.new_entry_timezone
+        end
+
       {:noreply,
        socket
        |> open_new_entry_modal()
-       |> set_new_entry_date(date, socket.assigns.new_entry_timezone)}
+       |> set_new_entry_date(date, current_timezone)}
     end
   end
 
