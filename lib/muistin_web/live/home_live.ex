@@ -197,6 +197,7 @@ defmodule MuistinWeb.HomeLive do
               class="bg-white rounded-lg shadow-xl w-full max-w-5xl max-h-[calc(100vh-2rem)] overflow-y-auto p-6 relative"
               id="entry-modal"
               phx-hook=".NewEntryHook"
+              data-new-entry={!@selected_entry}
             >
               <button
                 class="absolute top-4 right-4 text-gray-400 hover:text-gray-600"
@@ -280,10 +281,12 @@ defmodule MuistinWeb.HomeLive do
       <script :type={Phoenix.LiveView.ColocatedHook} name=".NewEntryHook">
         export default {
           mounted() {
-            const now = new Date();
-            const date = now.toISOString().split('T')[0];
-            const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-            this.pushEvent("new_entry_date", {date: date, timezone: timezone});
+            if (this.el.hasAttribute('data-new-entry')) {
+              const now = new Date();
+              const date = now.toISOString().split('T')[0];
+              const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+              this.pushEvent("new_entry_date", {date: date, timezone: timezone});
+            }
           }
         }
       </script>
