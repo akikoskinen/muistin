@@ -4,37 +4,7 @@ defmodule MuistinWeb.HomeLive do
 
   alias Muistin.Accounts
   alias Muistin.Entries
-
-  defp set_entries(socket, entries) do
-    assign(socket, entries: entries)
-  end
-
-  defp set_selected_entry(socket, entry) do
-    socket
-    |> assign(selected_entry: entry, draft_content: entry.content)
-  end
-
-  defp clear_modal(socket) do
-    assign(socket,
-      selected_entry: nil,
-      draft_content: "",
-      new_entry_date: nil,
-      new_entry_timezone: nil
-    )
-  end
-
-  defp set_new_entry_date(socket, date, timezone) do
-    assign(socket, new_entry_date: date, new_entry_timezone: timezone)
-  end
-
-  defp open_new_entry_modal(socket) do
-    assign(socket,
-      selected_entry: nil,
-      draft_content: "",
-      new_entry_date: "--",
-      new_entry_timezone: "--"
-    )
-  end
+  alias Muistin.Entries.Entry
 
   @impl true
   def mount(_params, session, socket) do
@@ -49,112 +19,146 @@ defmodule MuistinWeb.HomeLive do
         Accounts.Scope.for_user(user)
       end)
 
-    # Fetch entries if logged in
     if socket.assigns.current_scope && socket.assigns.current_scope.user do
       entries = Entries.list_entries(socket.assigns.current_scope.user.id)
-      {:ok, socket |> set_entries(entries) |> clear_modal()}
+      {:ok, assign(socket, entries: entries, form: nil)}
     else
-      {:ok, socket |> set_entries([]) |> clear_modal()}
+      {:ok, assign(socket, entries: [], form: nil)}
     end
   end
 
   @impl true
   def handle_event("new_entry", _params, socket) do
-    {:noreply, open_new_entry_modal(socket)}
+    {:noreply, assign(socket, form: :new)}
   end
 
   @impl true
   def handle_event("new_entry_date", %{"date" => date, "timezone" => timezone}, socket) do
     target_date = Date.from_iso8601!(date)
-    socket = set_new_entry_date(socket, date, timezone)
 
-    if existing = Enum.find(socket.assigns.entries, &(&1.entry_date == target_date)) do
-      {:noreply, set_selected_entry(socket, existing)}
-    else
-      {:noreply, socket}
-    end
+    form =
+      if existing = Enum.find(socket.assigns.entries, &(&1.entry_date == target_date)) do
+        to_form(Entry.changeset(existing, %{}), as: "entry")
+      else
+        socket.assigns.current_scope.user.id
+        |> new_entry_changeset(date, timezone)
+        |> to_form(as: "entry")
+      end
+
+    {:noreply, assign(socket, form: form)}
   end
 
   @impl true
-  def handle_event("update_date", %{"date" => date}, socket) do
-    target_date = Date.from_iso8601!(date)
+  def handle_event(
+        "update_date",
+        %{"entry" => entry_params},
+        %{
+          assigns: %{form: %Phoenix.HTML.Form{} = form}
+        } = socket
+      ) do
+    changeset = form.source
+    target_date = Date.from_iso8601!(entry_params["entry_date"])
+    current_id = changeset.data.id
 
-    if existing = Enum.find(socket.assigns.entries, &(&1.entry_date == target_date)) do
-      {:noreply, set_selected_entry(socket, existing)}
-    else
-      current_timezone =
-        if socket.assigns.selected_entry do
-          socket.assigns.selected_entry.timezone
-        else
-          socket.assigns.new_entry_timezone
-        end
+    cond do
+      existing =
+          Enum.find(
+            socket.assigns.entries,
+            &(&1.entry_date == target_date && &1.id != current_id)
+          ) ->
+        update_form(socket, Entry.changeset(existing, %{}))
 
-      {:noreply,
-       socket
-       |> open_new_entry_modal()
-       |> set_new_entry_date(date, current_timezone)}
+      true ->
+        timezone = Ecto.Changeset.get_field(changeset, :timezone)
+
+        new_changeset =
+          %Entry{user_id: socket.assigns.current_scope.user.id}
+          |> Entry.changeset(%{
+            entry_date: entry_params["entry_date"],
+            timezone: timezone
+          })
+
+        update_form(socket, new_changeset)
     end
   end
 
   @impl true
   def handle_event("select_entry", %{"id" => id}, socket) do
-    entries = socket.assigns.entries
-    selected = Enum.find(entries, fn e -> e.id == String.to_integer(id) end)
+    case Enum.find(socket.assigns.entries, &(&1.id == String.to_integer(id))) do
+      nil ->
+        {:noreply, socket}
 
-    if selected do
-      {:noreply, set_selected_entry(socket, selected)}
-    else
-      {:noreply, socket}
+      entry ->
+        update_form(socket, Entry.changeset(entry, %{}))
     end
   end
 
   @impl true
-  def handle_event("update_draft", %{"content" => content}, socket) do
-    {:noreply, assign(socket, draft_content: content)}
+  def handle_event(
+        "validate",
+        %{"entry" => entry_params},
+        %{
+          assigns: %{form: %Phoenix.HTML.Form{} = form}
+        } = socket
+      ) do
+    update_form(socket, Entry.changeset(form.source.data, entry_params))
+  end
+
+  def handle_event("validate", _params, socket) do
+    {:noreply, socket}
   end
 
   @impl true
-  def handle_event("save_entry", _params, socket) do
+  def handle_event(
+        "save",
+        %{"entry" => entry_params},
+        %{
+          assigns: %{form: %Phoenix.HTML.Form{} = form}
+        } = socket
+      ) do
     user = socket.assigns.current_scope.user
+    changeset = Entry.changeset(form.source.data, entry_params)
 
-    if socket.assigns.selected_entry do
-      entry = socket.assigns.selected_entry
-
-      changeset =
-        Entries.Entry.changeset(entry, %{
-          content: socket.assigns.draft_content
-        })
-
-      case Muistin.Repo.update(changeset) do
-        {:ok, _} ->
-          entries = Entries.list_entries(user.id)
-          {:noreply, socket |> set_entries(entries) |> clear_modal()}
-
-        {:error, _} ->
-          {:noreply, socket}
+    result =
+      if changeset.data.id do
+        Muistin.Repo.update(changeset)
+      else
+        Muistin.Repo.insert(changeset)
       end
-    else
-      attrs = %{
-        content: socket.assigns.draft_content,
-        entry_date: socket.assigns.new_entry_date,
-        timezone: socket.assigns.new_entry_timezone
-      }
 
-      case Entries.create_entry(attrs, user) do
-        {:ok, _} ->
-          entries = Entries.list_entries(user.id)
-          {:noreply, socket |> set_entries(entries) |> clear_modal()}
+    case result do
+      {:ok, _} ->
+        entries = Entries.list_entries(user.id)
+        {:noreply, assign(socket, entries: entries, form: nil)}
 
-        {:error, _} ->
-          {:noreply, socket}
-      end
+      {:error, changeset} ->
+        {:noreply, assign(socket, form: to_form(changeset, as: "entry"))}
     end
+  end
+
+  def handle_event("save", _params, socket) do
+    {:noreply, socket}
   end
 
   @impl true
   def handle_event("close_modal", _params, socket) do
-    {:noreply, clear_modal(socket)}
+    {:noreply, assign(socket, form: nil)}
   end
+
+  defp new_entry_changeset(user_id, date, timezone) do
+    %Entry{user_id: user_id}
+    |> Entry.changeset(%{entry_date: date, timezone: timezone})
+  end
+
+  defp update_form(socket, changeset) do
+    {:noreply, assign(socket, form: to_form(changeset, as: "entry"))}
+  end
+
+  defp new_entry?(:new), do: true
+  defp new_entry?(%Phoenix.HTML.Form{} = form), do: is_nil(form.source.data.id)
+
+  defp editing?(:new), do: false
+  defp editing?(%Phoenix.HTML.Form{} = form), do: not is_nil(form.source.data.id)
 
   @impl true
   def render(assigns) do
@@ -198,13 +202,13 @@ defmodule MuistinWeb.HomeLive do
           </div>
         </div>
 
-        <%= if @selected_entry || @new_entry_date do %>
+        <%= if @form do %>
           <div class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overflow-y-auto">
             <div
               class="bg-white rounded-lg shadow-xl w-full max-w-5xl max-h-[calc(100vh-2rem)] overflow-y-auto p-6 relative"
               id="entry-modal"
               phx-hook=".NewEntryHook"
-              data-new-entry={!@selected_entry}
+              data-new-entry={to_string(new_entry?(@form))}
             >
               <button
                 class="absolute top-4 right-4 text-gray-400 hover:text-gray-600"
@@ -215,68 +219,61 @@ defmodule MuistinWeb.HomeLive do
               </button>
 
               <h2 class="text-xl font-bold mb-4">
-                <%= if @selected_entry do %>
+                <%= if editing?(@form) do %>
                   {gettext("Edit Entry")}
                 <% else %>
                   {gettext("New Entry")}
                 <% end %>
               </h2>
 
-              <form class="space-y-4">
-                <div>
-                  <label class="block text-sm font-medium text-gray-500 mb-1">{gettext("Date")}</label>
-                  <input
+              <%= if is_struct(@form, Phoenix.HTML.Form) do %>
+                <.form
+                  for={@form}
+                  id="entry_form"
+                  phx-change="validate"
+                  phx-submit="save"
+                  class="space-y-4"
+                >
+                  <.input
+                    field={@form[:entry_date]}
                     type="date"
-                    name="date"
-                    class="w-full p-2 border border-gray-300 rounded-md"
+                    label={gettext("Date")}
                     phx-change="update_date"
-                    value={
-                      if @selected_entry,
-                        do: Calendar.strftime(@selected_entry.entry_date, "%Y-%m-%d"),
-                        else: @new_entry_date
-                    }
+                    class="w-full p-2 border border-gray-300 rounded-md"
                   />
-                </div>
 
-                <div>
-                  <label class="block text-sm font-medium text-gray-500 mb-1">{gettext("Timezone")}</label>
-                  <div class="text-lg">
-                    <%= if @selected_entry do %>
-                      {@selected_entry.timezone}
-                    <% else %>
-                      {@new_entry_timezone}
-                    <% end %>
+                  <div>
+                    <label class="block text-sm font-medium text-gray-500 mb-1">{gettext("Timezone")}</label>
+                    <div class="text-lg">{@form[:timezone].value}</div>
+                    <.input field={@form[:timezone]} type="hidden" />
                   </div>
-                </div>
 
-                <div>
-                  <label class="block text-sm font-medium text-gray-500 mb-1">{gettext("Content")}</label>
-                  <textarea
-                    class="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    phx-change="update_draft"
-                    phx-debounce="500"
-                    name="content"
+                  <.input
+                    field={@form[:content]}
+                    type="textarea"
+                    label={gettext("Content")}
                     rows="10"
-                  >{@draft_content}</textarea>
-                </div>
+                    phx-debounce="500"
+                    class="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  />
 
-                <div class="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    phx-click="close_modal"
-                    class="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
-                  >
-                    {gettext("Cancel")}
-                  </button>
-                  <button
-                    type="button"
-                    phx-click="save_entry"
-                    class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
-                  >
-                    {gettext("Save")}
-                  </button>
-                </div>
-              </form>
+                  <div class="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      phx-click="close_modal"
+                      class="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                    >
+                      {gettext("Cancel")}
+                    </button>
+                    <.button
+                      variant="primary"
+                      class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+                    >
+                      {gettext("Save")}
+                    </.button>
+                  </div>
+                </.form>
+              <% end %>
             </div>
           </div>
         <% end %>
@@ -285,17 +282,17 @@ defmodule MuistinWeb.HomeLive do
           <h1 class="text-4xl font-bold">{gettext("Your helpful memory app")}</h1>
         </div>
       <% end %>
-      <script :type={Phoenix.LiveView.ColocatedHook} name=".NewEntryHook">
-        export default {
+      <script :type={Phoenix.LiveView.ColocatedHook} name=".NewEntryHook" runtime>
+        ({
           mounted() {
-            if (this.el.hasAttribute('data-new-entry')) {
+            if (this.el.getAttribute('data-new-entry') === 'true') {
               const now = new Date();
               const date = now.toISOString().split('T')[0];
               const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
               this.pushEvent("new_entry_date", {date: date, timezone: timezone});
             }
           }
-        }
+        })
       </script>
     </.app>
     """
