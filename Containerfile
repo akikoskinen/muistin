@@ -66,3 +66,12 @@ ENV DATABASE_PATH=/app/data/muistin.db
 EXPOSE 4000
 
 CMD ["/app/release/bin/muistin", "start"]
+
+# E2E test runner
+FROM docker.io/library/node:26-slim AS e2e
+
+RUN npm install -g @playwright/test@1 && \
+    ln -s /usr/local/lib/node_modules /node_modules && \
+    playwright install --with-deps chromium
+
+ENTRYPOINT ["npx", "--no-install", "playwright", "test"]

@@ -28,6 +28,43 @@ mix gettext.extract --merge
 That runs both `mix gettext.extract` and `mix gettext.merge`.
 They can also be run separtely to get more control over what happens.
 
+### Browser (E2E) tests
+
+End-to-end tests run in a headless browser using [Playwright](https://playwright.dev) (container named `e2e`).
+The tests are in the `e2e/` directory.
+
+The tests run against a dedicated Phoenix instance (container named `app-test`).
+
+These two cointainers are in a compose profile called `e2e`, so they can be handled separately from any other containers.
+This is why the following commands have the `--profile e2e` option.
+
+Source changes are automatically taken into use in the containers.
+Rebuilding is only needed when Containerfile changes, but can be done with:
+
+```bash
+podman-compose --profile e2e build app-test e2e
+```
+
+Run all the browser tests.
+This also starts the test server (`app-test`) automatically.
+
+```bash
+podman-compose --profile e2e run --rm e2e
+```
+
+Videos of failed tests, screenshots and traces are written to `e2e/test-results/`, and an HTML report to `e2e/playwright-report/`.
+To record a video of every test, set `E2E_VIDEO=all`:
+
+```bash
+podman-compose --profile e2e run --rm -e E2E_VIDEO=all e2e
+```
+
+Run a single test file (arguments are passed straight to `playwright test`):
+
+```bash
+podman-compose --profile e2e run --rm e2e tests/entries.spec.ts
+```
+
 ## Ports
 
 Each environment sets its own default HTTP port.

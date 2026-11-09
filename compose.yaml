@@ -16,3 +16,34 @@ services:
     stdin_open: true
     tty: true
     command: bash -c "mix deps.get 2>/dev/null || true && mix deps.compile 2>/dev/null || true && mix phx.server"
+
+  app-test:
+    profiles: ["e2e"]
+    build:
+      context: .
+      dockerfile: Containerfile
+      target: dev
+    container_name: muistin-test
+    volumes:
+      - .:/app
+    environment:
+      - MIX_ENV=test
+      - DATABASE_PATH=data/muistin_e2e.db
+    command: bash -c "mix app-test.setup && mix phx.server"
+
+  e2e:
+    profiles: ["e2e"]
+    build:
+      context: .
+      dockerfile: Containerfile
+      target: e2e
+    container_name: muistin-e2e
+    working_dir: /e2e
+    network_mode: container:muistin-test
+    volumes:
+      - ./e2e:/e2e
+    environment:
+      - CI=true
+    depends_on:
+      app-test:
+        condition: service_started

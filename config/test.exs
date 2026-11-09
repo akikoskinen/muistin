@@ -9,16 +9,15 @@ config :bcrypt_elixir, :log_rounds, 1
 # to provide built-in test partitioning in CI environment.
 # Run `mix help test` for more information.
 config :muistin, Muistin.Repo,
-  database: "data/muistin_test.db",
+  database: System.get_env("DATABASE_PATH") || "data/muistin_test.db",
   pool_size: 5,
   pool: Ecto.Adapters.SQL.Sandbox
 
-# We don't run a server during test. If one is required,
-# you can enable the server option below.
 config :muistin, MuistinWeb.Endpoint,
-  http: [ip: {127, 0, 0, 1}, port: 4002],
+  http: [ip: {0, 0, 0, 0}, port: 4002],
   secret_key_base: "ji2kLbtMTaBD9pykgYCuiWZAZOR/0adSD/91v1uiattJykxWmRQPPNNOhIxEtBlV",
-  server: false
+  server: true,
+  check_origin: false
 
 # Print only warnings and errors during test
 config :logger, level: :warning

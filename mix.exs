@@ -104,6 +104,13 @@ defmodule Muistin.MixProject do
         "format",
         "gettext.extract --check-up-to-date",
         "test"
+      ],
+      "app-test.setup": [
+        "deps.get",
+        "assets.setup",
+        "assets.build",
+        "ecto.create --quiet",
+        "ecto.migrate --quiet"
       ]
     ]
   end

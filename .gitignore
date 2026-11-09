@@ -35,7 +35,12 @@ muistin-*.tar
 npm-debug.log
 /assets/node_modules/
 
+# E2E test artifacts (videos, traces, screenshots, reports)
+# Local node_modules if installed via the e2e container
+/e2e/node_modules/
+/e2e/test-results/
+/e2e/playwright-report/
+
 # Database files
 *.db
 *.db-*
-
