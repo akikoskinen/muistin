@@ -28,6 +28,11 @@ mix gettext.extract --merge
 That runs both `mix gettext.extract` and `mix gettext.merge`.
 They can also be run separtely to get more control over what happens.
 
+## Ports
+
+Each environment sets its own default HTTP port.
+The `PORT` environment variable can be used to change it.
+
 ## Release and production
 
 Production image can be built with:

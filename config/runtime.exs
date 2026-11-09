@@ -20,8 +20,9 @@ if System.get_env("PHX_SERVER") do
   config :muistin, MuistinWeb.Endpoint, server: true
 end
 
-config :muistin, MuistinWeb.Endpoint,
-  http: [port: String.to_integer(System.get_env("PORT", "4000"))]
+if port = System.get_env("PORT") do
+  config :muistin, MuistinWeb.Endpoint, http: [port: String.to_integer(port)]
+end
 
 if config_env() == :dev do
   # Reload browser tabs when matching files change.

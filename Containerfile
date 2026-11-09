@@ -24,7 +24,6 @@ RUN apt-get update && \
     && rm -rf /var/lib/apt/lists/*
 
 ENV MIX_ENV=dev
-ENV PORT=4000
 
 EXPOSE 4000
 
@@ -61,7 +60,6 @@ COPY --from=prod-builder /app/_build/prod/rel/muistin /app/release
 USER appuser
 
 ENV MIX_ENV=prod
-ENV PORT=4000
 ENV PHX_SERVER=true
 ENV DATABASE_PATH=/app/data/muistin.db
 

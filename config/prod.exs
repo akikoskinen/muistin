@@ -7,6 +7,8 @@ import Config
 # before starting your production server.
 config :muistin, MuistinWeb.Endpoint, cache_static_manifest: "priv/static/cache_manifest.json"
 
+config :muistin, MuistinWeb.Endpoint, http: [port: 4000]
+
 # Force using SSL in production. This also sets the "strict-security-transport" header,
 # known as HSTS. If you have a health check endpoint, you may want to exclude it below.
 # Note `:force_ssl` is required to be set at compile-time.
