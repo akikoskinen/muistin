@@ -64,5 +64,11 @@ defmodule Muistin.Entries.EntryTest do
       refute changeset.valid?
       assert %{timezone: ["is not a valid time zone"]} = Muistin.DataCase.errors_on(changeset)
     end
+
+    test "accepts timezone aliases such as 'UTC'" do
+      attrs = @valid_attrs |> Map.put(:timezone, "UTC")
+      changeset = Entry.changeset(%Entry{}, attrs)
+      assert changeset.valid?
+    end
   end
 end
