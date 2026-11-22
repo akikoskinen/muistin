@@ -56,11 +56,35 @@ defmodule Muistin.PasswordCli do
   end
 
   defp prompt_password(prompt) do
-    :io.setopts(echo: false)
-    password = IO.gets(prompt) |> String.trim()
-    :io.setopts(echo: true)
+    tty = disable_echo()
+    IO.write(prompt)
+    password = IO.gets("") |> String.trim()
+    enable_echo(tty)
     IO.puts("")
     password
+  end
+
+  defp disable_echo do
+    # :io.setopts/1 only reaches the terminal when the VM's tty driver is in
+    # use, but when VM is run with -noshell it is not. To help such cases
+    # also run stty against the tty device of stdin when there is one.
+    :io.setopts(echo: false)
+
+    with {:ok, "/dev/" <> _ = tty} <- File.read_link("/proc/self/fd/0"),
+         stty when is_binary(stty) <- System.find_executable("stty"),
+         {_, 0} <- System.cmd(stty, ["-F", tty, "-echo"], stderr_to_stdout: true) do
+      tty
+    else
+      _ -> nil
+    end
+  end
+
+  defp enable_echo(tty) do
+    if tty do
+      System.cmd("stty", ["-F", tty, "echo"], stderr_to_stdout: true)
+    end
+
+    :io.setopts(echo: true)
   end
 
   defp format_errors(changeset) do
