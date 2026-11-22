@@ -102,3 +102,24 @@ podman run -d --name muistin-prod     \
     -e PHX_HOST=mymuistin.example     \
     muistin:prod
 ```
+
+## Tools
+
+### Changing a user's password
+
+A user's password can be changed from the command line.
+Depending on the environment starting of the tool is a bit different.
+
+On a development environment (where `mix` is available) run:
+
+```bash
+mix muistin.change_password USERNAME
+```
+
+On a production environment run:
+
+```bash
+/app/release/bin/muistin eval 'Muistin.PasswordCli.change("USERNAME")'
+```
+
+The password is queried in the shell.
