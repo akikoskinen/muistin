@@ -12,9 +12,7 @@ defmodule Muistin.PasswordCli do
   """
   @spec change(String.t()) :: :ok | {:error, String.t()}
   def change(username) when is_binary(username) do
-    # No-op when the app is already running (e.g. from a Mix task), starts
-    # it when called via `eval` in a release, which boots a non-started system.
-    Application.ensure_all_started(:muistin)
+    ensure_repo_started()
 
     case Accounts.get_user_by_username(username) do
       nil ->
@@ -44,6 +42,17 @@ defmodule Muistin.PasswordCli do
   defp error(message) do
     IO.puts(:stderr, "Error: #{message}")
     {:error, message}
+  end
+
+  defp ensure_repo_started do
+    if Process.whereis(Muistin.Repo) do
+      :ok
+    else
+      Application.load(:muistin)
+      {:ok, _} = Application.ensure_all_started(:ecto_sqlite3)
+      {:ok, _} = Muistin.Repo.start_link()
+      :ok
+    end
   end
 
   defp prompt_password(prompt) do
