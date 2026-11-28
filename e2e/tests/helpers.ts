@@ -2,6 +2,8 @@ import { expect, Page } from '@playwright/test';
 
 export const PASSWORD = 'hello world!';
 
+export type User = { username: string; password: string };
+
 export function uniqueUsername(): string {
   return `user${Date.now()}${Math.floor(Math.random() * 100000)}`;
 }
@@ -9,9 +11,7 @@ export function uniqueUsername(): string {
 /**
  * Registers a new account through the registration form.
  */
-export async function registerUser(
-  page: Page,
-): Promise<{ username: string; password: string }> {
+export async function registerUser(page: Page): Promise<User> {
   const username = uniqueUsername();
 
   await page.goto('/users/register');

@@ -110,7 +110,8 @@ defmodule Muistin.MixProject do
         "assets.setup",
         "assets.build",
         "ecto.create --quiet",
-        "ecto.migrate --quiet"
+        "ecto.migrate --quiet",
+        "run priv/repo/e2e_seeds.exs"
       ]
     ]
   end
