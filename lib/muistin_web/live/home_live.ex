@@ -28,24 +28,38 @@ defmodule MuistinWeb.HomeLive do
   end
 
   @impl true
+  def handle_params(params, _url, socket) do
+    form =
+      if socket.assigns.current_scope && socket.assigns.current_scope.user do
+        form_from_params(params, socket.assigns.entries, socket.assigns.current_scope.user.id)
+      else
+        nil
+      end
+
+    {:noreply, assign(socket, form: form)}
+  end
+
+  @impl true
   def handle_event("new_entry", _params, socket) do
-    {:noreply, assign(socket, form: :new)}
+    {:noreply, push_patch(socket, to: entry_url(:new))}
   end
 
   @impl true
   def handle_event("new_entry_date", %{"date" => date, "timezone" => timezone}, socket) do
     target_date = Date.from_iso8601!(date)
 
-    form =
-      if existing = Enum.find(socket.assigns.entries, &(&1.entry_date == target_date)) do
-        to_form(Entry.changeset(existing, %{}), as: "entry")
-      else
+    if existing = Enum.find(socket.assigns.entries, &(&1.entry_date == target_date)) do
+      form = to_form(Entry.changeset(existing, %{}), as: "entry")
+      {:noreply, socket |> assign(form: form) |> push_patch(to: entry_url(existing))}
+    else
+      form =
         socket.assigns.current_scope.user.id
         |> new_entry_changeset(date, timezone)
         |> to_form(as: "entry")
-      end
 
-    {:noreply, assign(socket, form: form)}
+      {:noreply,
+       socket |> assign(form: form) |> push_patch(to: entry_url({:new, date, timezone}))}
+    end
   end
 
   @impl true
@@ -66,7 +80,10 @@ defmodule MuistinWeb.HomeLive do
             socket.assigns.entries,
             &(&1.entry_date == target_date && &1.id != current_id)
           ) ->
-        update_form(socket, Entry.changeset(existing, %{}))
+        {:noreply,
+         socket
+         |> assign(form: to_form(Entry.changeset(existing, %{}), as: "entry"))
+         |> push_patch(to: entry_url(existing))}
 
       true ->
         timezone = Ecto.Changeset.get_field(changeset, :timezone)
@@ -78,19 +95,16 @@ defmodule MuistinWeb.HomeLive do
             timezone: timezone
           })
 
-        update_form(socket, new_changeset)
+        {:noreply,
+         socket
+         |> assign(form: to_form(new_changeset, as: "entry"))
+         |> push_patch(to: entry_url({:new, entry_params["entry_date"], timezone}))}
     end
   end
 
   @impl true
   def handle_event("select_entry", %{"id" => id}, socket) do
-    case Enum.find(socket.assigns.entries, &(&1.id == String.to_integer(id))) do
-      nil ->
-        {:noreply, socket}
-
-      entry ->
-        update_form(socket, Entry.changeset(entry, %{}))
-    end
+    {:noreply, push_patch(socket, to: entry_url(String.to_integer(id)))}
   end
 
   @impl true
@@ -129,7 +143,7 @@ defmodule MuistinWeb.HomeLive do
     case result do
       {:ok, _} ->
         entries = Entries.list_entries(user.id)
-        {:noreply, assign(socket, entries: entries, form: nil)}
+        {:noreply, socket |> assign(entries: entries) |> push_patch(to: "/")}
 
       {:error, changeset} ->
         {:noreply, assign(socket, form: to_form(changeset, as: "entry"))}
@@ -142,13 +156,57 @@ defmodule MuistinWeb.HomeLive do
 
   @impl true
   def handle_event("close_modal", _params, socket) do
-    {:noreply, assign(socket, form: nil)}
+    {:noreply, push_patch(socket, to: "/")}
   end
 
   defp new_entry_changeset(user_id, date, timezone) do
     %Entry{user_id: user_id}
     |> Entry.changeset(%{entry_date: date, timezone: timezone})
   end
+
+  defp entry_url(:new), do: "/?entry=new"
+
+  defp entry_url({:new, date, timezone}) do
+    "/?entry=new&date=#{date}&timezone=#{URI.encode_www_form(timezone)}"
+  end
+
+  defp entry_url(%Entry{} = entry), do: "/?entry=#{entry.id}"
+  defp entry_url(id) when is_integer(id), do: "/?entry=#{id}"
+
+  defp form_from_params(
+         %{"entry" => "new", "date" => date, "timezone" => timezone},
+         entries,
+         user_id
+       ) do
+    case Date.from_iso8601(date) do
+      {:ok, target_date} ->
+        if existing = Enum.find(entries, &(&1.entry_date == target_date)) do
+          to_form(Entry.changeset(existing, %{}), as: "entry")
+        else
+          user_id |> new_entry_changeset(date, timezone) |> to_form(as: "entry")
+        end
+
+      _ ->
+        :new
+    end
+  end
+
+  defp form_from_params(%{"entry" => "new"}, _entries, _user_id), do: :new
+
+  defp form_from_params(%{"entry" => id}, entries, _user_id) do
+    case Integer.parse(id) do
+      {int, ""} ->
+        case Enum.find(entries, &(&1.id == int)) do
+          nil -> nil
+          entry -> to_form(Entry.changeset(entry, %{}), as: "entry")
+        end
+
+      _ ->
+        nil
+    end
+  end
+
+  defp form_from_params(_params, _entries, _user_id), do: nil
 
   defp update_form(socket, changeset) do
     {:noreply, assign(socket, form: to_form(changeset, as: "entry"))}

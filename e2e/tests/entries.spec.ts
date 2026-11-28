@@ -40,4 +40,28 @@ test.describe('entries', () => {
     await expect(page.getByText(updated)).toBeVisible();
     await expect(page.getByText(original)).toBeHidden();
   });
+
+  test('an open new entry dialog keeps its text when the connection drops and returns', async ({ page, authenticatedUser }) => {
+    await page.getByRole('button', { name: 'New Entry' }).click();
+
+    const modal = page.locator('#entry-modal');
+    await expect(modal).toBeVisible();
+    await expect(page.locator('#entry_entry_date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+
+    const content = `Connection loss entry ${Date.now()}`;
+    await page.locator('#entry_content').fill(content);
+    // Let the debounced validate event reach the server.
+    await page.waitForTimeout(1000);
+
+    // Simulate losing the internet connection: the websocket disconnects and
+    // LiveSocket notices it, showing the reconnect flash.
+    await page.evaluate(() => window.liveSocket.disconnect());
+    await expect(page.getByText("We can't find the internet")).toBeVisible();
+
+    await page.evaluate(() => window.liveSocket.connect());
+    await expect(page.getByText("We can't find the internet")).toBeHidden();
+
+    await expect(modal).toBeVisible();
+    await expect(page.locator('#entry_content')).toHaveValue(content);
+  });
 });
