@@ -246,9 +246,7 @@ defmodule MuistinWeb.HomeLive do
                   {entry.entry_date}
                   <span class="text-sm ml-2">{entry.timezone}</span>
                 </div>
-                <div class="mt-2 whitespace-pre-wrap">
-                  {entry.content}
-                </div>
+                <div class="mt-2 whitespace-pre-wrap">{entry.content}</div>
               </div>
             <% end %>
 
